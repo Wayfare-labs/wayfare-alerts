@@ -1,0 +1,213 @@
+// Command wfalerts reports what changed in a Wayfare run history.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"time"
+
+	"github.com/Wayfare-labs/wayfare-alerts/internal/cursor"
+	"github.com/Wayfare-labs/wayfare-alerts/rules"
+	"github.com/Wayfare-labs/wayfare/runstore"
+)
+
+const usage = `usage:
+  wfalerts replay -data DIR [-json]              every alert in the history
+  wfalerts run    -data DIR -state FILE [-json]  only what is new since last time
+`
+
+func main() {
+	if err := cli(os.Args[1:], os.Stdout, os.Stderr, time.Now()); err != nil {
+		fmt.Fprintln(os.Stderr, "wfalerts:", err)
+		os.Exit(1)
+	}
+}
+
+func cli(args []string, stdout, stderr io.Writer, now time.Time) error {
+	if len(args) == 0 || args[0] != "replay" && args[0] != "run" {
+		return fmt.Errorf("expected replay or run\n%s", usage)
+	}
+	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	data := flags.String("data", "", "directory of run-history files")
+	state := flags.String("state", "", "file that remembers what was reported")
+	asJSON := flags.Bool("json", false, "one JSON object per line")
+	if err := flags.Parse(args[1:]); err != nil {
+		return err
+	}
+	switch {
+	case flags.NArg() > 0:
+		return fmt.Errorf("unexpected argument %q", flags.Arg(0))
+	case *data == "":
+		return fmt.Errorf("-data is required")
+	case args[0] == "run" && *state == "":
+		return fmt.Errorf("run needs -state")
+	case args[0] == "replay" && *state != "":
+		return fmt.Errorf("replay does not use -state")
+	}
+
+	histories, err := load(*data)
+	if err != nil {
+		return err
+	}
+	out := &printer{w: stdout, json: *asJSON}
+	if args[0] == "replay" {
+		for _, h := range histories {
+			events, unknown := rules.Pairs(h)
+			out.events(events)
+			out.undetermined(unknown)
+		}
+		return out.err
+	}
+	return runNew(histories, *state, out, stderr, now)
+}
+
+// load reads and verifies every corridor. The store would create a missing
+// directory, and a mistyped path would then look like a quiet day.
+func load(dir string) ([][]*runstore.Record, error) {
+	if info, err := os.Stat(dir); err != nil {
+		return nil, err
+	} else if !info.IsDir() {
+		return nil, fmt.Errorf("%s is not a directory", dir)
+	}
+	store, err := runstore.Open(dir) // verifies every hash chain
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	corridors, err := store.Corridors(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(corridors) == 0 {
+		return nil, fmt.Errorf("%s holds no run history", dir)
+	}
+	var out [][]*runstore.Record
+	for _, c := range corridors {
+		records, err := store.All(ctx, c)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, records)
+	}
+	return out, nil
+}
+
+// runNew reports what happened after each corridor's mark. Marks are saved only
+// after everything was written, so a crash repeats an alert and never loses one.
+func runNew(histories [][]*runstore.Record, path string, out *printer, stderr io.Writer, now time.Time) error {
+	marks, err := cursor.Load(path)
+	if err != nil {
+		return err
+	}
+	for _, h := range histories {
+		tip := h[len(h)-1]
+		mark, seen := marks[tip.Corridor]
+		if seen {
+			if err := sameHistory(h, mark); err != nil {
+				return err
+			}
+			events, unknown := rules.Pairs(h)
+			out.events(after(events, mark.Seq, func(e rules.Event) int64 { return e.ToSeq }))
+			out.undetermined(after(unknown, mark.Seq, func(u rules.Undetermined) int64 { return u.ToSeq }))
+		} else {
+			fmt.Fprintf(stderr, "wfalerts: %s: starting from run %d; earlier runs are not reported (see replay)\n",
+				tip.Corridor, tip.Seq)
+		}
+		quiet := rules.Quiet(h, now)
+		if quiet != nil && !(seen && mark.Quiet && mark.Seq == tip.Seq) {
+			out.events([]rules.Event{*quiet})
+		}
+		marks[tip.Corridor] = cursor.Mark{Seq: tip.Seq, RecordedAt: tip.RecordedAt, Quiet: quiet != nil}
+	}
+	if out.err != nil {
+		return out.err
+	}
+	return cursor.Save(path, marks)
+}
+
+// sameHistory refuses a history that is shorter than, or different from, the one
+// the mark was made against.
+func sameHistory(h []*runstore.Record, mark cursor.Mark) error {
+	tip := h[len(h)-1]
+	if tip.Seq < mark.Seq {
+		return fmt.Errorf("%s ends at run %d but run %d was already reported; is this the same history?",
+			tip.Corridor, tip.Seq, mark.Seq)
+	}
+	for _, r := range h {
+		if r.Seq == mark.Seq && !r.RecordedAt.Equal(mark.RecordedAt) {
+			return fmt.Errorf("%s run %d is not the run that was reported before; is this the same history?",
+				tip.Corridor, mark.Seq)
+		}
+	}
+	return nil
+}
+
+func after[T any](items []T, seq int64, at func(T) int64) []T {
+	var out []T
+	for _, item := range items {
+		if at(item) > seq {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
+type printer struct {
+	w    io.Writer
+	json bool
+	err  error
+}
+
+func (p *printer) line(kind string, value any, text string) {
+	if p.err != nil {
+		return
+	}
+	if !p.json {
+		_, p.err = fmt.Fprintln(p.w, text)
+		return
+	}
+	var raw []byte
+	if raw, p.err = json.Marshal(map[string]any{"kind": kind, kind: value}); p.err == nil {
+		_, p.err = fmt.Fprintln(p.w, string(raw))
+	}
+}
+
+func (p *printer) events(events []rules.Event) {
+	for _, e := range events {
+		p.line("alert", e, describe(e))
+	}
+}
+
+func (p *printer) undetermined(items []rules.Undetermined) {
+	for _, u := range items {
+		p.line("undetermined", u, fmt.Sprintf("%-10s %s %s run %d: %s", "UNKNOWN", u.Rule, u.Corridor, u.ToSeq, u.Reason))
+	}
+}
+
+func describe(e rules.Event) string {
+	stamp := func(t time.Time) string { return t.UTC().Format("2006-01-02 15:04") }
+	if e.Rule == rules.Silence {
+		return fmt.Sprintf("%-10s %s %s: no new run since run %d at %s; the reason is not known",
+			"ALERT", e.Rule, e.Corridor, e.FromSeq, stamp(e.FromAt))
+	}
+	text := fmt.Sprintf("%-10s %s %s %s: %s -> %s", "ALERT", e.Rule, e.Corridor, stamp(e.ToAt), e.Before, e.After)
+	if e.Subject != "" {
+		text += " for " + e.Subject
+	}
+	switch e.Cause {
+	case "corridor":
+		text += " (the corridor's own rate moved)"
+	case "benchmark":
+		text += " (the benchmark moved, not the corridor)"
+	case "both":
+		text += " (the corridor and the benchmark both moved)"
+	case "unknown":
+		text += " (what moved is not known)"
+	}
+	return text
+}
