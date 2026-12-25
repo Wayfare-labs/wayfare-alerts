@@ -29,7 +29,8 @@ called, so it can go in a cron job:
 go run ./cmd/wfalerts run -data DIR -state alerts.json
 ```
 
-The first `run` for a corridor only sets the starting point. Add `-json` for one object per
+The first `run` for a corridor sets the starting point. It reports no past changes, but does
+say if the corridor has already gone quiet. Add `-json` for one object per
 line.
 
 ## What it reports
@@ -39,12 +40,12 @@ line.
 | C1 | consumers | The corridor's structure changed, for example `DIRECT` to `NO-MARKET` |
 | C2 | consumers | The cost of the smallest size moved to another band: `GOOD`, `FAIR`, `POOR`, `UNUSABLE` |
 | C3 | consumers | A recommended route appeared or disappeared |
-| O1 | operators | The two exchange-rate feeds stopped agreeing |
+| O1 | operators | The two exchange-rate feeds are too far apart to use (`MALFUNCTION`), or one fell behind (`STALE`) |
 | O2 | operators | A critical counterparty check went from passing to failing |
 | O3 | operators | No new run for over 12 hours, which is two sweeps |
 
-C2 also says what moved: the corridor's own rate, the benchmark, or both. A benchmark that
-moves can change a verdict while the corridor stays exactly as it was.
+C2 also says whose move was enough to cause it: the corridor's own rate, the benchmark's, or
+only both together. A benchmark can change a verdict while the corridor stays as it was.
 
 ## What it will not do
 
@@ -54,7 +55,8 @@ moves can change a verdict while the corridor stays exactly as it was.
 - **Explain silence.** O3 says no run was recorded. It does not say why, and it never means
   the corridor has no market.
 - **Repeat itself.** A state that lasts is reported once, when it starts.
-- **Predict.** Every alert is about two runs that already happened.
+- **Predict.** Every alert but O3 compares two runs that already happened. O3 compares the
+  last run with the clock.
 
 If `run` is interrupted, the next one may repeat an alert. It will not lose one.
 
@@ -67,6 +69,8 @@ consistent. It does not prove who wrote it.
 - The band edges are the core's. A cost sitting on an edge can cross it repeatedly and
   will alert each time; the core's spec chose this over hiding a change.
 - Changes between two runs, about six hours apart, are not seen.
+- A correction to a run that was already reported does not raise a new alert. `replay` always
+  uses the corrected figures.
 - Two copies of `run` sharing one state file are not supported.
 
 ## Development

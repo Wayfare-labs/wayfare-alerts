@@ -93,6 +93,61 @@ type brokenPipe struct{}
 
 func (brokenPipe) Write([]byte) (int, error) { return 0, errors.New("broken pipe") }
 
+func TestCorrectionDoesNotRepeatAnAlert(t *testing.T) {
+	dir, state := t.TempDir(), filepath.Join(t.TempDir(), "state.json")
+	record(t, dir, 0, "DIRECT")
+	args := []string{"run", "-data", dir, "-state", state}
+	if out, err := run(t, at(3), args...); err != nil || alerts(out) != 1 {
+		t.Fatalf("want one silence alert, got %q, %v", out, err)
+	}
+	store, err := runstore.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Append(context.Background(), &runstore.Record{
+		Corridor: "TEST-A", Integrity: "DIRECT", RecordedAt: at(3),
+		Correction: &runstore.Correction{TargetSeq: 1, Reason: "invented"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := run(t, at(6), args...); err != nil || alerts(out) != 0 {
+		t.Errorf("the same silence was reported again: %q, %v", out, err)
+	}
+}
+
+func TestRotationPastTheMarkIsRefused(t *testing.T) {
+	dir, state := t.TempDir(), filepath.Join(t.TempDir(), "state.json")
+	args := []string{"run", "-data", dir, "-state", state}
+	rotate := func(keep int) {
+		t.Helper()
+		store, err := runstore.Open(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.Rotate(context.Background(), keep); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record(t, dir, 0, "DIRECT", "DIRECT")
+	if _, err := run(t, at(1), args...); err != nil {
+		t.Fatal(err)
+	}
+	record(t, dir, 2, "NO-MARKET")
+	rotate(2) // run 2, the one last looked at, is still there
+	if out, err := run(t, at(2), args...); err != nil || alerts(out) != 1 {
+		t.Fatalf("rotation that kept the mark: %q, %v", out, err)
+	}
+	record(t, dir, 3, "DIRECT", "DIRECT", "DIRECT")
+	rotate(2) // run 3 is gone, and with it the change from 3 to 4
+	before, _ := os.ReadFile(state)
+	if _, err := run(t, at(5), args...); err == nil {
+		t.Error("skipped runs that were removed before they were looked at")
+	}
+	if after, _ := os.ReadFile(state); !bytes.Equal(before, after) {
+		t.Error("moved the mark past runs nobody looked at")
+	}
+}
+
 func TestReplay(t *testing.T) {
 	dir := t.TempDir()
 	record(t, dir, 0, "DIRECT", "NO-MARKET", "NO-MARKET", "DIRECT")

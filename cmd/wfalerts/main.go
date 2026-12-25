@@ -105,10 +105,14 @@ func runNew(histories [][]*runstore.Record, path string, out *printer, stderr io
 		return err
 	}
 	for _, h := range histories {
-		tip := h[len(h)-1]
+		runs := runstore.EffectiveRecords(h)
+		if len(runs) == 0 {
+			return fmt.Errorf("%s holds corrections and no runs", h[0].Corridor)
+		}
+		tip := runs[len(runs)-1]
 		mark, seen := marks[tip.Corridor]
 		if seen {
-			if err := sameHistory(h, mark); err != nil {
+			if err := sameHistory(runs, mark); err != nil {
 				return err
 			}
 			events, unknown := rules.Pairs(h)
@@ -130,21 +134,26 @@ func runNew(histories [][]*runstore.Record, path string, out *printer, stderr io
 	return cursor.Save(path, marks)
 }
 
-// sameHistory refuses a history that is shorter than, or different from, the one
-// the mark was made against.
-func sameHistory(h []*runstore.Record, mark cursor.Mark) error {
-	tip := h[len(h)-1]
-	if tip.Seq < mark.Seq {
-		return fmt.Errorf("%s ends at run %d but run %d was already reported; is this the same history?",
-			tip.Corridor, tip.Seq, mark.Seq)
-	}
-	for _, r := range h {
-		if r.Seq == mark.Seq && !r.RecordedAt.Equal(mark.RecordedAt) {
-			return fmt.Errorf("%s run %d is not the run that was reported before; is this the same history?",
-				tip.Corridor, mark.Seq)
+// sameHistory refuses a history that does not contain the run the mark was made
+// at. Without it, whatever happened next cannot be reported.
+func sameHistory(runs []*runstore.Record, mark cursor.Mark) error {
+	corridor := runs[0].Corridor
+	for _, r := range runs {
+		if r.Seq != mark.Seq {
+			continue
 		}
+		if !r.RecordedAt.Equal(mark.RecordedAt) {
+			return fmt.Errorf("%s run %d is not the run that was reported before; is this the same history?",
+				corridor, mark.Seq)
+		}
+		return nil
 	}
-	return nil
+	if runs[0].Seq > mark.Seq {
+		return fmt.Errorf("%s now starts at run %d, but reporting stopped at run %d. The runs between were "+
+			"removed before they were looked at. Use replay to see what is left, then remove %s from the state file",
+			corridor, runs[0].Seq, mark.Seq, corridor)
+	}
+	return fmt.Errorf("%s has no run %d, which was already reported; is this the same history?", corridor, mark.Seq)
 }
 
 func after[T any](items []T, seq int64, at func(T) int64) []T {
@@ -201,11 +210,11 @@ func describe(e rules.Event) string {
 	}
 	switch e.Cause {
 	case "corridor":
-		text += " (the corridor's own rate moved)"
+		text += " (the corridor's own move was enough to cause this)"
 	case "benchmark":
-		text += " (the benchmark moved, not the corridor)"
+		text += " (the benchmark's move alone was enough to cause this)"
 	case "both":
-		text += " (the corridor and the benchmark both moved)"
+		text += " (both the corridor and the benchmark moved)"
 	case "unknown":
 		text += " (what moved is not known)"
 	}
