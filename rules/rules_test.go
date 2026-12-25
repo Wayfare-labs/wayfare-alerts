@@ -151,6 +151,19 @@ func TestPairs(t *testing.T) {
 			runs:    []*runstore.Record{run(1, "99"), run(2, "50", diverged("11"))},
 			want:    []string{"O1 AGREE > MALFUNCTION"},
 			unknown: []Rule{Verdict, Recommendation}},
+		{name: "equal rates agree, though no divergence is stored",
+			runs: []*runstore.Record{run(1, "99", diverged("")), run(2, "99", diverged("11"))},
+			want: []string{"O1 AGREE > MALFUNCTION"}, unknown: []Rule{Verdict, Recommendation}},
+		{name: "a missing divergence between different rates is unknown",
+			runs: []*runstore.Record{run(1, "99"), run(2, "99", diverged(""), func(r *runstore.Record) {
+				r.Reference.SecondaryMid = "104"
+			})},
+			unknown: []Rule{Reference}},
+		{name: "the agreement the run recorded wins over a rounded divergence",
+			runs: []*runstore.Record{run(1, "99"), run(2, "99", diverged("10.0000"), func(r *runstore.Record) {
+				r.Reference.Agreement, r.Reference.ScoredAgainst = "MALFUNCTION", ""
+			})},
+			want: []string{"O1 AGREE > MALFUNCTION"}, unknown: []Rule{Verdict, Recommendation}},
 		{name: "a feed at exactly the limit is not broken",
 			runs: []*runstore.Record{run(1, "99"), run(2, "99", diverged("10"))}},
 		{name: "a feed fell behind",
@@ -188,6 +201,12 @@ func TestPairs(t *testing.T) {
 				run(2, "99", check(false, false, "critical")),
 			},
 			unknown: []Rule{Check}},
+		{name: "a check that could not be run last time has nothing to compare with",
+			runs: []*runstore.Record{
+				run(1, "99", check(false, false, "critical")),
+				run(2, "99", check(true, false, "critical")),
+			},
+			unknown: []Rule{Check}},
 		{name: "a check seen failing for the first time did not change",
 			runs: []*runstore.Record{run(1, "99"), run(2, "99", check(true, false, "critical"))}},
 		{name: "a lesser check is not an alert",
@@ -202,6 +221,14 @@ func TestPairs(t *testing.T) {
 					r.Correction = &runstore.Correction{TargetSeq: 2, Reason: "invented"}
 				}),
 			}},
+		{name: "a correction can reveal a change",
+			runs: []*runstore.Record{
+				run(1, "99"), run(2, "99"),
+				run(3, "99", integrity("DERIVATIVE", "X"), func(r *runstore.Record) {
+					r.Correction = &runstore.Correction{TargetSeq: 2, Reason: "invented"}
+				}),
+			},
+			want: []string{"C1 DIRECT > DERIVATIVE"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -231,6 +258,12 @@ func TestQuiet(t *testing.T) {
 	}
 	if e := Quiet(runs, last.Add(2*Cadence+time.Second)); e == nil || e.Rule != Silence {
 		t.Errorf("got %+v, want a silence alert", e)
+	}
+	correction := run(2, "99", func(r *runstore.Record) {
+		r.Correction = &runstore.Correction{TargetSeq: 1, Reason: "invented"}
+	})
+	if e := Quiet(append(runs, correction), last.Add(3*Cadence)); e == nil || e.FromSeq != 1 {
+		t.Errorf("a correction was taken for a new run: %+v", e)
 	}
 	if e := Quiet(nil, last); e != nil {
 		t.Errorf("a corridor that was never measured cannot go quiet: %+v", e)

@@ -13,6 +13,7 @@ import (
 
 	"github.com/shopspring/decimal"
 
+	"github.com/Wayfare-labs/wayfare/checks"
 	"github.com/Wayfare-labs/wayfare/refrate"
 	"github.com/Wayfare-labs/wayfare/route"
 	"github.com/Wayfare-labs/wayfare/runstore"
@@ -115,7 +116,11 @@ func (p *pair) integrity() {
 		p.cannotTell(Integrity, "integrity is UNKNOWN in one of the runs")
 		return
 	}
-	for _, t := range runstore.TransitionsFromRecords([]*runstore.Record{p.prev, p.curr}) {
+	// The detector applies corrections itself, and would drop a run that has
+	// already been corrected as if it were the correction.
+	prev, curr := *p.prev, *p.curr
+	prev.Correction, curr.Correction = nil, nil
+	for _, t := range runstore.TransitionsFromRecords([]*runstore.Record{&prev, &curr}) {
 		if t.TransitionType == runstore.TransitionDependsOnChanged {
 			p.changed(Integrity, dependsOn(t.PreviousDependsOn), dependsOn(t.CurrentDependsOn))
 			continue
@@ -246,12 +251,30 @@ const (
 	stale       = "STALE"
 )
 
-// agreement is how the two feeds related, worked out from what the run stored in
-// the order the core's reconcile uses. "" means only one feed answered.
+// agreement is how the two feeds related. "" means that is not known, for
+// example because only one answered.
+//
+// Runs that did not record it have it worked out from what they stored, in the
+// order the core's reconcile uses.
 func agreement(ref runstore.Reference) string {
-	divergence, err := decimal.NewFromString(ref.DivergencePct)
-	if ref.SecondarySource == "" || err != nil {
+	if ref.SecondarySource == "" {
 		return ""
+	}
+	switch ref.Agreement {
+	case "AGREE", "DISAGREE", stale, malfunction:
+		return ref.Agreement
+	case "":
+	default:
+		return ""
+	}
+	divergence, err := decimal.NewFromString(ref.DivergencePct)
+	if err != nil {
+		// The core stores no divergence for equal rates.
+		mid, err1 := decimal.NewFromString(ref.Mid)
+		other, err2 := decimal.NewFromString(ref.SecondaryMid)
+		if ref.DivergencePct != "" || err1 != nil || err2 != nil || !mid.Equal(other) || !mid.IsPositive() {
+			return ""
+		}
 	}
 	if divergence.GreaterThan(refrate.DivergenceMalfunction) {
 		return malfunction
@@ -278,21 +301,21 @@ func asOf(s string) (time.Time, bool) {
 
 func (p *pair) checks() {
 	type key struct{ id, subject string }
-	before := map[key]bool{} // determined checks, and whether they passed
+	before := map[key]checks.CheckJSON{}
 	for _, c := range p.prev.Checks {
-		if c.Determined {
-			before[key{c.ID, c.Subject}] = c.Passed
-		}
+		before[key{c.ID, c.Subject}] = c
 	}
 	for _, c := range p.curr.Checks {
 		if c.Severity != "critical" {
 			continue
 		}
-		passed, known := before[key{c.ID, c.Subject}]
+		old, seen := before[key{c.ID, c.Subject}]
 		switch {
-		case !c.Determined && passed:
-			p.cannotTell(Check, fmt.Sprintf("%s for %s could not be determined", c.ID, c.Subject))
-		case c.Determined && !c.Passed && known && passed:
+		case !seen:
+			// Nothing to compare with, so nothing changed.
+		case !old.Determined || !c.Determined:
+			p.cannotTell(Check, fmt.Sprintf("%s for %s could not be determined in one of the runs", c.ID, c.Subject))
+		case old.Passed && !c.Passed:
 			p.changed(Check, c.ID+" passed", c.ID+" failed").Subject = c.Subject
 		}
 	}
@@ -305,10 +328,11 @@ const Cadence = 6 * time.Hour
 // only that nothing new was recorded, never why, and never that the corridor has
 // no market.
 func Quiet(records []*runstore.Record, now time.Time) *Event {
-	if len(records) == 0 {
+	runs := runstore.EffectiveRecords(records) // a correction is not a new run
+	if len(runs) == 0 {
 		return nil
 	}
-	last := records[len(records)-1]
+	last := runs[len(runs)-1]
 	if now.Sub(last.RecordedAt) <= 2*Cadence {
 		return nil
 	}
