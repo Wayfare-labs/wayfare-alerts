@@ -59,6 +59,14 @@ func diverged(pct string) func(*runstore.Record) {
 	return func(r *runstore.Record) { r.Reference.DivergencePct = pct }
 }
 
+// largerSize puts a second, bigger size ahead of the smallest one.
+func largerSize(verdict string) func(*runstore.Record) {
+	return func(r *runstore.Record) {
+		big := runstore.Rung{SendAmount: "1000", Priced: true, EffectiveRate: "99", Verdict: verdict}
+		r.Rungs = append([]runstore.Rung{big}, r.Rungs...)
+	}
+}
+
 func check(determined, passed bool, severity string) func(*runstore.Record) {
 	return func(r *runstore.Record) {
 		r.Checks = append(r.Checks, checks.CheckJSON{
@@ -104,6 +112,11 @@ func TestPairs(t *testing.T) {
 		{name: "neither alone would have crossed the band",
 			runs: []*runstore.Record{run(1, "98"), run(2, "97.5", mid("101"))},
 			want: []string{"C2 GOOD > FAIR (both)"}},
+		{name: "either alone would have crossed the band",
+			runs: []*runstore.Record{run(1, "99"), run(2, "95", mid("105"))},
+			want: []string{"C2 GOOD > POOR (both)"}},
+		{name: "only the smallest size is compared",
+			runs: []*runstore.Record{run(1, "99", largerSize("GOOD")), run(2, "99", largerSize("POOR"))}},
 		{name: "a verdict that cannot be reproduced has no known cause",
 			runs: []*runstore.Record{run(1, "99"), run(2, "99", func(r *runstore.Record) {
 				r.Rungs[0].Verdict = "POOR"
@@ -145,6 +158,15 @@ func TestPairs(t *testing.T) {
 				r.Reference.SecondaryAsOf = "2025-12-29"
 			})},
 			want: []string{"O1 AGREE > STALE"}},
+		{name: "a feed that stays broken fires once",
+			runs:    []*runstore.Record{run(1, "99"), run(2, "99", diverged("11")), run(3, "99", diverged("12"))},
+			want:    []string{"O1 AGREE > MALFUNCTION"},
+			unknown: []Rule{Verdict, Recommendation, Verdict, Recommendation}},
+		{name: "a broken feed that is now only late got better",
+			runs: []*runstore.Record{run(1, "99", diverged("11")), run(2, "99", func(r *runstore.Record) {
+				r.Reference.SecondaryAsOf = "2025-12-29"
+			})},
+			unknown: []Rule{Verdict, Recommendation}},
 		{name: "a feed recovering is not an alert",
 			runs:    []*runstore.Record{run(1, "99", diverged("11")), run(2, "99")},
 			unknown: []Rule{Verdict, Recommendation}},
