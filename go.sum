@@ -1,0 +1,6 @@
+github.com/BurntSushi/toml v1.6.0 h1:dRaEfpa2VI55EwlIW72hMRHdWouJeRF7TPYhI+AUQjk=
+github.com/BurntSushi/toml v1.6.0/go.mod h1:ukJfTF/6rtPPRCnwkur4qwRxa8vTRFBF0uk2lLoLwho=
+github.com/Wayfare-labs/wayfare v0.0.0-20261224153114-ccd997f4f963 h1:IwSYXo3f/MWK91d/2lmHwajeGV1mGuAd122tftqoLXg=
+github.com/Wayfare-labs/wayfare v0.0.0-20261224153114-ccd997f4f963/go.mod h1:OiIHFsrxOQ5eOLwn6XzvuBnSCGJpX9RBpZ/D8GhLjR0=
+github.com/shopspring/decimal v1.5.0 h1:HxSWk31RmJv0EyY4oLiGQB9u7WPludUwPBdvQZnYFPc=
+github.com/shopspring/decimal v1.5.0/go.mod h1:gawqmDU56v4yIKSwfBSFip1HdCCXN8/+DMd9qYNcwME=
