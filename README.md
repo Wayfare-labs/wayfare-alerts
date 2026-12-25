@@ -1,5 +1,81 @@
 # wayfare-alerts
 
-Tells you when a [Wayfare](https://github.com/Wayfare-labs/wayfare) payment corridor has changed.
+Tells you when a [Wayfare](https://github.com/Wayfare-labs/wayfare) payment corridor has
+changed.
 
-**Status: pre-alpha.**
+**Status: pre-alpha.** It reads Wayfare's recorded runs and prints alerts. It does not
+measure anything itself, run as a service, or send messages.
+
+Wayfare measures what it costs to move money through Stellar corridors and keeps every
+run in a hash-chained file. This tool compares each run with the one before it and reports
+what changed, using the rules in the core's
+[alerting spec](https://github.com/Wayfare-labs/wayfare/blob/main/docs/spike-alerting-semantics.md).
+
+## Try it
+
+You need Go 1.27.5 and a directory of Wayfare run files. The core records its own on a
+branch:
+
+```sh
+git clone --depth 1 --branch automation/measure https://github.com/Wayfare-labs/wayfare /tmp/wayfare-runs
+git clone https://github.com/Wayfare-labs/wayfare-alerts && cd wayfare-alerts
+go run ./cmd/wfalerts replay -data /tmp/wayfare-runs/data
+```
+
+`replay` prints every alert in the history. `run` prints only what is new since it was last
+called, so it can go in a cron job:
+
+```sh
+go run ./cmd/wfalerts run -data DIR -state alerts.json
+```
+
+The first `run` for a corridor only sets the starting point. Add `-json` for one object per
+line.
+
+## What it reports
+
+| Rule | For | Fires when |
+|---|---|---|
+| C1 | consumers | The corridor's structure changed, for example `DIRECT` to `NO-MARKET` |
+| C2 | consumers | The cost of the smallest size moved to another band: `GOOD`, `FAIR`, `POOR`, `UNUSABLE` |
+| C3 | consumers | A recommended route appeared or disappeared |
+| O1 | operators | The two exchange-rate feeds stopped agreeing |
+| O2 | operators | A critical counterparty check went from passing to failing |
+| O3 | operators | No new run for over 12 hours, which is two sweeps |
+
+C2 also says what moved: the corridor's own rate, the benchmark, or both. A benchmark that
+moves can change a verdict while the corridor stays exactly as it was.
+
+## What it will not do
+
+- **Alert on something unknown.** If either run could not determine a value, you get an
+  `UNKNOWN` line with the reason, not an alert. A corridor that is always missing a value
+  prints one for every run.
+- **Explain silence.** O3 says no run was recorded. It does not say why, and it never means
+  the corridor has no market.
+- **Repeat itself.** A state that lasts is reported once, when it starts.
+- **Predict.** Every alert is about two runs that already happened.
+
+If `run` is interrupted, the next one may repeat an alert. It will not lose one.
+
+It refuses to start if a hash chain is broken, or if the history is shorter than or
+different from the one it reported on last time. The chain shows that a file is
+consistent. It does not prove who wrote it.
+
+## Limits
+
+- The band edges are the core's. A cost sitting on an edge can cross it repeatedly and
+  will alert each time; the core's spec chose this over hiding a change.
+- Changes between two runs, about six hours apart, are not seen.
+- Two copies of `run` sharing one state file are not supported.
+
+## Development
+
+```sh
+make test lint
+```
+
+All test data is invented. Real runs contain exchange rates whose providers may not allow
+redistribution, so none are copied here.
+
+Apache-2.0. See [LICENSE](LICENSE).
