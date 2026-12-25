@@ -7,7 +7,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/Wayfare-labs/wayfare-alerts/internal/cursor"
@@ -104,17 +106,16 @@ func runNew(histories [][]*runstore.Record, path string, out *printer, stderr io
 	if err != nil {
 		return err
 	}
+	// Every history is checked before anything is printed, since a line that was
+	// already read cannot be taken back.
+	if err := usable(histories, marks); err != nil {
+		return err
+	}
 	for _, h := range histories {
 		runs := runstore.EffectiveRecords(h)
-		if len(runs) == 0 {
-			return fmt.Errorf("%s holds corrections and no runs", h[0].Corridor)
-		}
 		tip := runs[len(runs)-1]
 		mark, seen := marks[tip.Corridor]
 		if seen {
-			if err := sameHistory(runs, mark); err != nil {
-				return err
-			}
 			events, unknown := rules.Pairs(h)
 			out.events(after(events, mark.Seq, func(e rules.Event) int64 { return e.ToSeq }))
 			out.undetermined(after(unknown, mark.Seq, func(u rules.Undetermined) int64 { return u.ToSeq }))
@@ -132,6 +133,31 @@ func runNew(histories [][]*runstore.Record, path string, out *printer, stderr io
 		return out.err
 	}
 	return cursor.Save(path, marks)
+}
+
+// usable reports the first reason these histories cannot follow on from marks.
+func usable(histories [][]*runstore.Record, marks cursor.Marks) error {
+	present := map[string]bool{}
+	for _, h := range histories {
+		corridor := h[0].Corridor
+		present[corridor] = true
+		runs := runstore.EffectiveRecords(h)
+		if len(runs) == 0 {
+			return fmt.Errorf("%s holds corrections and no runs", corridor)
+		}
+		if mark, seen := marks[corridor]; seen {
+			if err := sameHistory(runs, mark); err != nil {
+				return err
+			}
+		}
+	}
+	for _, corridor := range slices.Sorted(maps.Keys(marks)) {
+		if !present[corridor] {
+			return fmt.Errorf("%s was being watched and its history is gone. If that is intended, "+
+				"remove %s from the state file", corridor, corridor)
+		}
+	}
+	return nil
 }
 
 // sameHistory refuses a history that does not contain the run the mark was made

@@ -148,6 +148,50 @@ func TestRotationPastTheMarkIsRefused(t *testing.T) {
 	}
 }
 
+func TestNothingIsPrintedUnlessEveryHistoryIsUsable(t *testing.T) {
+	add := func(dir, corridor, integrity string, n int) {
+		t.Helper()
+		store, err := runstore.Open(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.Append(context.Background(), &runstore.Record{
+			Corridor: corridor, Integrity: integrity, RecordedAt: at(n),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir, state := t.TempDir(), filepath.Join(t.TempDir(), "state.json")
+	args := []string{"run", "-data", dir, "-state", state}
+	add(dir, "TEST-A", "DIRECT", 0)
+	add(dir, "TEST-B", "DIRECT", 0)
+	if _, err := run(t, at(0), args...); err != nil {
+		t.Fatal(err)
+	}
+	add(dir, "TEST-A", "NO-MARKET", 1) // A has news to report
+	last := filepath.Join(dir, "TEST-B"+runstore.FileExt)
+	if err := os.Remove(last); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.ReadFile(state)
+	refused := func(why string) {
+		t.Helper()
+		out, err := run(t, at(1), args...)
+		if err == nil || !strings.Contains(err.Error(), "TEST-B") {
+			t.Errorf("%s: got error %v, want one naming TEST-B", why, err)
+		}
+		if out != "" {
+			t.Errorf("%s: printed before refusing: %q", why, out)
+		}
+		if now, _ := os.ReadFile(state); !bytes.Equal(before, now) {
+			t.Errorf("%s: changed the state file", why)
+		}
+	}
+	refused("a corridor disappeared")
+	add(dir, "TEST-B", "DIRECT", 1)
+	refused("a corridor was replaced")
+}
+
 func TestReplay(t *testing.T) {
 	dir := t.TempDir()
 	record(t, dir, 0, "DIRECT", "NO-MARKET", "NO-MARKET", "DIRECT")

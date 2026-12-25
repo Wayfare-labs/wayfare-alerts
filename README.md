@@ -61,7 +61,8 @@ only both together. A benchmark can change a verdict while the corridor stays as
 If `run` is interrupted, the next one may repeat an alert. It will not lose one.
 
 It refuses to start if a hash chain is broken, or if the history is shorter than or
-different from the one it reported on last time. The chain shows that a file is
+different from the one it reported on last time. `run` also refuses if a corridor it was
+watching has disappeared, and checks every corridor before it prints anything. The chain shows that a file is
 consistent. It does not prove who wrote it.
 
 ## Limits
