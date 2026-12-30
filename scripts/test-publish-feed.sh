@@ -21,6 +21,7 @@ want "$(git -C "$remote" show feed:feed.atom)" '<feed>2</feed>' "the branch hold
 
 echo '<feed>' >"$tmp/a"
 if "$here/publish-feed.sh" "$tmp/a" "$remote" 2>/dev/null; then want published refused "half a feed"; fi
+echo '<feed>3</feed>' >"$tmp/a"
 if "$here/publish-feed.sh" "$tmp/a" "$tmp/nowhere" 2>/dev/null; then want published refused "no remote"; fi
 want "$(commits)" 2 "a refusal changes nothing"
 echo "publish-feed: ok"

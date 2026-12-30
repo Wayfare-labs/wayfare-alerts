@@ -175,9 +175,9 @@ func TestReplayOfRealHistory(t *testing.T) {
 					expect(rules.Check, b)
 				}
 			}
-			// The core calls feeds more than 20% apart a malfunction.
+			// The core calls feeds more than 10% apart a malfunction.
 			for _, r := range []raw{a, b} {
-				if d, err := r.Reference.Divergence.Float64(); err == nil && d > 20 {
+				if d, err := r.Reference.Divergence.Float64(); err == nil && d > 10 {
 					t.Errorf("%s run %d: feeds %v%% apart, which this check does not understand", corridor, r.Seq, d)
 				}
 			}
@@ -218,7 +218,7 @@ func TestReplayOfRealHistory(t *testing.T) {
 		fmt.Fprintf(&page, "| %s | %d |\n", k, unknown[k])
 	}
 
-	fmt.Fprint(&page, "\n### Band changes at larger sizes, which raise no alert\n\n| Corridor |")
+	fmt.Fprint(&page, "\n### Band changes at larger sizes, which raise no alert\n\nSome happened between the same two runs as a C2 alert for the smallest size.\n\n| Corridor |")
 	columns := slices.SortedFunc(maps.Keys(sizes), func(a, b string) int {
 		return len(a)*1000 - len(b)*1000 + strings.Compare(a, b)
 	})

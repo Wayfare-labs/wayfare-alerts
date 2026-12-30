@@ -21,8 +21,9 @@ https://raw.githubusercontent.com/Wayfare-labs/wayfare-alerts/feed/feed.atom
 
 A [workflow](.github/workflows/feed.yml) checks for changes every six hours. The feed holds the
 newest 100, and has everything but silence (O3), which depends on the clock. GitHub can start a
-scheduled job late or skip it, so do not rely on this for anything urgent. If a run is corrected
-later, an alert it raised disappears from the feed.
+scheduled job late or skip it, so do not rely on this for anything urgent. The feed is made
+from corrected figures, so an alert that a later correction undoes is dropped from it. Readers
+that already fetched it may keep it.
 
 ## Try it
 
@@ -89,7 +90,7 @@ consistent. It does not prove who wrote it.
 - The band edges are the core's. A cost sitting on an edge can cross it repeatedly and
   will alert each time; the core's spec chose this over hiding a change.
 - C2 looks at the smallest size only. In the history so far, larger sizes changed band
-  264 times without an alert ([counts](docs/replay.md#band-changes-at-larger-sizes-which-raise-no-alert)).
+  264 times, and none of those raises an alert by itself ([counts](docs/replay.md#band-changes-at-larger-sizes-which-raise-no-alert)).
 - Changes between two runs, about six hours apart, are not seen.
 - A correction to a run that was already reported does not raise a new alert. `replay` always
   uses the corrected figures.

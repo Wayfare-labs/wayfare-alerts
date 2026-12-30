@@ -86,6 +86,8 @@ Measured from the newest run in the history, not from today.
 
 ### Band changes at larger sizes, which raise no alert
 
+Some happened between the same two runs as a C2 alert for the smallest size.
+
 | Corridor | 1 | 5 | 10 | 25 | 50 | 100 | 250 | 500 | 1000 | 2500 | 5000 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | USDC-EURMTL | 4 | 4 | 4 | 4 | 6 | 6 | 6 | 6 | 16 | 20 | 32 |

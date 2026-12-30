@@ -33,17 +33,30 @@ func write(t *testing.T, events ...rules.Event) (string, feed) {
 
 func TestAReaderCanTellEveryAlertApart(t *testing.T) {
 	check := event(rules.Check, 4)
-	check.Subject = "issuer:TEST"
-	other := check
-	other.Subject = "issuer:OTHER"
+	check.Item, check.Subject = "issuer.auth-flags", "TEST (GABC…)"
+	subject, item := check, check
+	subject.Subject = "OTHER (GABC…)"
+	item.Item = "issuer.other"
 	// The structure and what it depends on can change in the same run.
-	_, f := write(t, event(rules.Integrity, 4), event(rules.Integrity, 4), event(rules.Verdict, 4), check, other)
+	structure, depends := event(rules.Integrity, 4), event(rules.Integrity, 4)
+	structure.Item, depends.Item = "integrity", "depends-on"
+	_, f := write(t, structure, depends, event(rules.Verdict, 4), check, subject, item)
 	ids := map[string]bool{}
 	for _, e := range f.Entries {
 		ids[e.ID] = true
+		if strings.ContainsAny(e.ID, " …") {
+			t.Errorf("%q is not a valid identifier", e.ID)
+		}
 	}
-	if len(ids) != 5 {
-		t.Fatalf("%d different ids for 5 alerts: %v", len(ids), ids)
+	if len(ids) != 6 {
+		t.Fatalf("%d different ids for 6 alerts: %v", len(ids), ids)
+	}
+	// A correction removes one alert. The rest keep their names.
+	_, fewer := write(t, depends, item)
+	for _, e := range fewer.Entries {
+		if !ids[e.ID] {
+			t.Errorf("%s was renamed when another alert went away", e.ID)
+		}
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"net/url"
 	"slices"
 	"time"
 
@@ -63,15 +64,14 @@ func Write(w io.Writer, events []rules.Event, started time.Time, detail func(rul
 		Author:   "wayfare-alerts",
 		Link:     link{Rel: "alternate", Href: home},
 	}
-	seen := map[string]int{}
 	for _, e := range events {
 		id := fmt.Sprintf("%s%s/%s/%d", tag, e.Corridor, e.Rule, e.ToSeq)
-		if e.Subject != "" {
-			id += "/" + e.Subject
-		}
-		// One run can change a corridor's structure in two ways.
-		if seen[id]++; seen[id] > 1 {
-			id = fmt.Sprintf("%s/%d", id, seen[id])
+		// Built from the alert alone. A number for repeats would move to another
+		// alert if a correction removed the first.
+		for _, part := range []string{e.Item, e.Subject} {
+			if part != "" {
+				id += "/" + url.PathEscape(part)
+			}
 		}
 		out.Entries = append(out.Entries, entry{
 			ID:       id,
