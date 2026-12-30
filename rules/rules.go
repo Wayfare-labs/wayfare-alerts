@@ -56,6 +56,16 @@ type Event struct {
 	Cause string `json:"cause,omitempty"`
 }
 
+// Gap is the time between the two runs, when it is more than two sweeps. The
+// change happened somewhere inside it, and nothing recorded says when. It is zero
+// for runs that followed on normally, and for Silence, which is about one run.
+func (e Event) Gap() time.Duration {
+	if gap := e.ToAt.Sub(e.FromAt); e.Rule != Silence && gap > 2*Cadence {
+		return gap
+	}
+	return 0
+}
+
 // Undetermined is a rule that could not be applied to a pair of runs.
 type Undetermined struct {
 	Rule     Rule   `json:"rule"`
