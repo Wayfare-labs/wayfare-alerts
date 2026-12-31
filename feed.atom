@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <id>tag:wayfare-labs.github.io,2026:alerts/feed</id>
+  <title>Wayfare corridor alerts</title>
+  <subtitle>Changes in measured Stellar payment corridors. Past observations, not advice or a price feed.</subtitle>
+  <updated>2026-12-07T17:45:17Z</updated>
+  <author>
+    <name>wayfare-alerts</name>
+  </author>
+  <link rel="alternate" href="https://github.com/Wayfare-labs/wayfare-alerts"></link>
+  <entry>
+    <id>tag:wayfare-labs.github.io,2026:alerts/USDC-EURMTL/C2/146</id>
+    <title>USDC-EURMTL: FAIR -&gt; GOOD</title>
+    <updated>2026-12-07T17:45:17Z</updated>
+    <category term="C2"></category>
+    <content>The cost of the smallest size measured moved to another band. The corridor&#39;s own move was enough to cause this. Seen between run 145 and run 146, which are 13 hours apart. When it happened in between is not known.</content>
+  </entry>
+  <entry>
+    <id>tag:wayfare-labs.github.io,2026:alerts/USDC-EURMTL/C2/145</id>
+    <title>USDC-EURMTL: GOOD -&gt; FAIR</title>
+    <updated>2026-12-07T04:56:33Z</updated>
+    <category term="C2"></category>
+    <content>The cost of the smallest size measured moved to another band. The corridor&#39;s own move was enough to cause this. Seen between run 144 and run 145.</content>
+  </entry>
+  <entry>
+    <id>tag:wayfare-labs.github.io,2026:alerts/USDC-EURMTL/C2/144</id>
+    <title>USDC-EURMTL: FAIR -&gt; GOOD</title>
+    <updated>2026-12-06T23:42:38Z</updated>
+    <category term="C2"></category>
+    <content>The cost of the smallest size measured moved to another band. The corridor&#39;s own move was enough to cause this. Seen between run 143 and run 144.</content>
+  </entry>
+  <entry>
+    <id>tag:wayfare-labs.github.io,2026:alerts/USDC-EURMTL/C2/143</id>
+    <title>USDC-EURMTL: GOOD -&gt; FAIR</title>
+    <updated>2026-12-06T14:48:33Z</updated>
+    <category term="C2"></category>
+    <content>The cost of the smallest size measured moved to another band. The corridor&#39;s own move was enough to cause this. Seen between run 142 and run 143.</content>
+  </entry>
+  <entry>
+    <id>tag:wayfare-labs.github.io,2026:alerts/USDC-NGNC/C2/128</id>
+    <title>USDC-NGNC: UNUSABLE -&gt; GOOD</title>
+    <updated>2026-11-28T00:46:52Z</updated>
+    <category term="C2"></category>
+    <content>The cost of the smallest size measured moved to another band. The corridor&#39;s own move was enough to cause this. Seen between run 127 and run 128.</content>
+  </entry>
+  <entry>
+    <id>tag:wayfare-labs.github.io,2026:alerts/USDC-NGNC/C3/128</id>
+    <title>USDC-NGNC: no route is recommended -&gt; a route is recommended</title>
+    <updated>2026-11-28T00:46:52Z</updated>
+    <category term="C3"></category>
+    <content>A route worth taking appeared or disappeared. Seen between run 127 and run 128.</content>
+  </entry>
+  <entry>
+    <id>tag:wayfare-labs.github.io,2026:alerts/USDC-NGNC/C2/126</id>
+    <title>USDC-NGNC: GOOD -&gt; UNUSABLE</title>
+    <updated>2026-11-27T01:13:50Z</updated>
+    <category term="C2"></category>
+    <content>The cost of the smallest size measured moved to another band. The corridor&#39;s own move was enough to cause this. Seen between run 125 and run 126.</content>
+  </entry>
+  <entry>
+    <id>tag:wayfare-labs.github.io,2026:alerts/USDC-NGNC/C3/126</id>
+    <title>USDC-NGNC: a route is recommended -&gt; no route is recommended</title>
+    <updated>2026-11-27T01:13:50Z</updated>
+    <category term="C3"></category>
+    <content>A route worth taking appeared or disappeared. Seen between run 125 and run 126.</content>
+  </entry>
+  <entry>
+    <id>tag:wayfare-labs.github.io,2026:alerts/USDC-NGNC/C2/2</id>
+    <title>USDC-NGNC: UNUSABLE -&gt; GOOD</title>
+    <updated>2026-10-18T15:00:41Z</updated>
+    <category term="C2"></category>
+    <content>The cost of the smallest size measured moved to another band. The corridor&#39;s own move was enough to cause this. Seen between run 1 and run 2, which are 57 days apart. When it happened in between is not known.</content>
+  </entry>
+  <entry>
+    <id>tag:wayfare-labs.github.io,2026:alerts/USDC-NGNC/C3/2</id>
+    <title>USDC-NGNC: no route is recommended -&gt; a route is recommended</title>
+    <updated>2026-10-18T15:00:41Z</updated>
+    <category term="C3"></category>
+    <content>A route worth taking appeared or disappeared. Seen between run 1 and run 2, which are 57 days apart. When it happened in between is not known.</content>
+  </entry>
+</feed>
