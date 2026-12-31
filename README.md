@@ -3,13 +3,27 @@
 Tells you when a [Wayfare](https://github.com/Wayfare-labs/wayfare) payment corridor has
 changed.
 
-**Status: pre-alpha.** It reads Wayfare's recorded runs and prints alerts. It does not
-measure anything itself, run as a service, or send messages.
+**Status: pre-alpha.** It reads Wayfare's recorded runs and prints alerts or a feed. It does
+not measure anything itself, run as a service, or send messages.
 
 Wayfare measures what it costs to move money through Stellar corridors and keeps every
 run in a hash-chained file. This tool compares each run with the one before it and reports
 what changed, using the rules in the core's
 [alerting spec](https://github.com/Wayfare-labs/wayfare/blob/main/docs/spike-alerting-semantics.md).
+
+## Follow it
+
+Point a feed reader at:
+
+```
+https://raw.githubusercontent.com/Wayfare-labs/wayfare-alerts/feed/feed.atom
+```
+
+A [workflow](.github/workflows/feed.yml) checks for changes every six hours. The feed holds the
+newest 100, and has everything but silence (O3), which depends on the clock. GitHub can start a
+scheduled job late or skip it, so do not rely on this for anything urgent. The feed is made
+from corrected figures, so an alert that a later correction undoes is dropped from it. Readers
+that already fetched it may keep it.
 
 ## Try it
 
@@ -47,6 +61,12 @@ line.
 C2 also says whose move was enough to cause it: the corridor's own rate, the benchmark's, or
 only both together. A benchmark can change a verdict while the corridor stays as it was.
 
+When the two runs are more than 12 hours apart, the alert says so: the change happened
+somewhere in between, and nothing recorded says when.
+
+[What the rules would have said](docs/replay.md) runs them over Wayfare's whole published
+history: 1,192 runs and 10 alerts.
+
 ## What it will not do
 
 - **Alert on something unknown.** If either run could not determine a value, you get an
@@ -69,6 +89,8 @@ consistent. It does not prove who wrote it.
 
 - The band edges are the core's. A cost sitting on an edge can cross it repeatedly and
   will alert each time; the core's spec chose this over hiding a change.
+- C2 looks at the smallest size only. In the history so far, larger sizes changed band
+  264 times, and none of those raises an alert by itself ([counts](docs/replay.md#band-changes-at-larger-sizes-which-raise-no-alert)).
 - Changes between two runs, about six hours apart, are not seen.
 - A correction to a run that was already reported does not raise a new alert. `replay` always
   uses the corrected figures.
@@ -77,10 +99,11 @@ consistent. It does not prove who wrote it.
 ## Development
 
 ```sh
-make test lint
+make test lint evidence
 ```
 
-All test data is invented. Real runs contain exchange rates whose providers may not allow
-redistribution, so none are copied here.
+Real runs contain exchange rates whose providers may not allow redistribution, so none are
+copied here. Unit tests use invented runs. `make evidence` reads the real ones from the core
+module that Go downloads.
 
 Apache-2.0. See [LICENSE](LICENSE).

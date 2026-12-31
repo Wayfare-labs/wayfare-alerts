@@ -50,10 +50,23 @@ type Event struct {
 	ToAt     time.Time `json:"to_at"`
 	Before   string    `json:"before"`
 	After    string    `json:"after"`
+	// Item is which thing changed, where a rule watches several: a check's id, or
+	// "integrity" or "depends-on" for a corridor's structure.
+	Item string `json:"item,omitempty"`
 	// Subject is what a check is about. Empty for other rules.
 	Subject string `json:"subject,omitempty"`
 	// Cause says what moved a verdict: corridor, benchmark, both or unknown.
 	Cause string `json:"cause,omitempty"`
+}
+
+// Gap is the time between the two runs, when it is more than two sweeps. The
+// change happened somewhere inside it, and nothing recorded says when. It is zero
+// for runs that followed on normally, and for Silence, which is about one run.
+func (e Event) Gap() time.Duration {
+	if gap := e.ToAt.Sub(e.FromAt); e.Rule != Silence && gap > 2*Cadence {
+		return gap
+	}
+	return 0
 }
 
 // Undetermined is a rule that could not be applied to a pair of runs.
@@ -122,10 +135,10 @@ func (p *pair) integrity() {
 	prev.Correction, curr.Correction = nil, nil
 	for _, t := range runstore.TransitionsFromRecords([]*runstore.Record{&prev, &curr}) {
 		if t.TransitionType == runstore.TransitionDependsOnChanged {
-			p.changed(Integrity, dependsOn(t.PreviousDependsOn), dependsOn(t.CurrentDependsOn))
+			p.changed(Integrity, dependsOn(t.PreviousDependsOn), dependsOn(t.CurrentDependsOn)).Item = "depends-on"
 			continue
 		}
-		p.changed(Integrity, t.PreviousIntegrity, t.CurrentIntegrity)
+		p.changed(Integrity, t.PreviousIntegrity, t.CurrentIntegrity).Item = "integrity"
 	}
 }
 
@@ -316,7 +329,8 @@ func (p *pair) checks() {
 		case !old.Determined || !c.Determined:
 			p.cannotTell(Check, fmt.Sprintf("%s for %s could not be determined in one of the runs", c.ID, c.Subject))
 		case old.Passed && !c.Passed:
-			p.changed(Check, c.ID+" passed", c.ID+" failed").Subject = c.Subject
+			e := p.changed(Check, c.ID+" passed", c.ID+" failed")
+			e.Item, e.Subject = c.ID, c.Subject
 		}
 	}
 }

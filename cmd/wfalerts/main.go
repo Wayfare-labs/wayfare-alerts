@@ -10,8 +10,10 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
+	"github.com/Wayfare-labs/wayfare-alerts/internal/atom"
 	"github.com/Wayfare-labs/wayfare-alerts/internal/cursor"
 	"github.com/Wayfare-labs/wayfare-alerts/rules"
 	"github.com/Wayfare-labs/wayfare/runstore"
@@ -20,6 +22,7 @@ import (
 const usage = `usage:
   wfalerts replay -data DIR [-json]              every alert in the history
   wfalerts run    -data DIR -state FILE [-json]  only what is new since last time
+  wfalerts feed   -data DIR                      the newest changes as an Atom feed
 `
 
 func main() {
@@ -30,8 +33,8 @@ func main() {
 }
 
 func cli(args []string, stdout, stderr io.Writer, now time.Time) error {
-	if len(args) == 0 || args[0] != "replay" && args[0] != "run" {
-		return fmt.Errorf("expected replay or run\n%s", usage)
+	if len(args) == 0 || !slices.Contains([]string{"replay", "run", "feed"}, args[0]) {
+		return fmt.Errorf("expected replay, run or feed\n%s", usage)
 	}
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -48,13 +51,18 @@ func cli(args []string, stdout, stderr io.Writer, now time.Time) error {
 		return fmt.Errorf("-data is required")
 	case args[0] == "run" && *state == "":
 		return fmt.Errorf("run needs -state")
-	case args[0] == "replay" && *state != "":
-		return fmt.Errorf("replay does not use -state")
+	case args[0] != "run" && *state != "":
+		return fmt.Errorf("%s does not use -state", args[0])
+	case args[0] == "feed" && *asJSON:
+		return fmt.Errorf("feed is always Atom; use replay for JSON")
 	}
 
 	histories, err := load(*data)
 	if err != nil {
 		return err
+	}
+	if args[0] == "feed" {
+		return writeFeed(histories, stdout)
 	}
 	out := &printer{w: stdout, json: *asJSON}
 	if args[0] == "replay" {
@@ -97,6 +105,21 @@ func load(dir string) ([][]*runstore.Record, error) {
 		out = append(out, records)
 	}
 	return out, nil
+}
+
+// writeFeed leaves Silence out: it depends on when it is asked, and the feed must
+// not.
+func writeFeed(histories [][]*runstore.Record, w io.Writer) error {
+	var events []rules.Event
+	started := histories[0][0].RecordedAt
+	for _, h := range histories {
+		if h[0].RecordedAt.Before(started) {
+			started = h[0].RecordedAt
+		}
+		changes, _ := rules.Pairs(h)
+		events = append(events, changes...)
+	}
+	return atom.Write(w, events, started, detail)
 }
 
 // runNew reports what happened after each corridor's mark. Marks are saved only
@@ -234,15 +257,47 @@ func describe(e rules.Event) string {
 	if e.Subject != "" {
 		text += " for " + e.Subject
 	}
-	switch e.Cause {
-	case "corridor":
-		text += " (the corridor's own move was enough to cause this)"
-	case "benchmark":
-		text += " (the benchmark's move alone was enough to cause this)"
-	case "both":
-		text += " (both the corridor and the benchmark moved)"
-	case "unknown":
-		text += " (what moved is not known)"
+	if cause := causes[e.Cause]; cause != "" {
+		text += " (" + cause + ")"
+	}
+	if gap := e.Gap(); gap > 0 {
+		text += fmt.Sprintf(". It happened at some point in the %s between two runs", span(gap))
 	}
 	return text
+}
+
+var causes = map[string]string{
+	"corridor":  "the corridor's own move was enough to cause this",
+	"benchmark": "the benchmark's move alone was enough to cause this",
+	"both":      "both the corridor and the benchmark moved",
+	"unknown":   "what moved is not known",
+}
+
+var meanings = map[rules.Rule]string{
+	rules.Integrity:      "The structure of the corridor changed.",
+	rules.Verdict:        "The cost of the smallest size measured moved to another band.",
+	rules.Recommendation: "A route worth taking appeared or disappeared.",
+	rules.Reference:      "The two exchange-rate feeds stopped agreeing.",
+	rules.Check:          "A critical check of the asset's issuer started failing.",
+}
+
+// detail is the body of a feed entry. The title already says what changed.
+func detail(e rules.Event) string {
+	text := meanings[e.Rule]
+	if cause := causes[e.Cause]; cause != "" {
+		text += " " + strings.ToUpper(cause[:1]) + cause[1:] + "."
+	}
+	text += fmt.Sprintf(" Seen between run %d and run %d", e.FromSeq, e.ToSeq)
+	if gap := e.Gap(); gap > 0 {
+		text += fmt.Sprintf(", which are %s apart. When it happened in between is not known", span(gap))
+	}
+	return text + "."
+}
+
+// span is a rough length of time, for people.
+func span(d time.Duration) string {
+	if hours := d.Hours(); hours < 48 {
+		return fmt.Sprintf("%.0f hours", hours)
+	}
+	return fmt.Sprintf("%.0f days", d.Hours()/24)
 }

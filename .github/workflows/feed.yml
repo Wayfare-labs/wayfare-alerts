@@ -1,0 +1,37 @@
+name: feed
+
+# Publishes the alerts as an Atom feed on the `feed` branch.
+on:
+  schedule:
+    - cron: "47 */6 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: feed
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.repository == 'Wayfare-labs/wayfare-alerts'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # only to push the feed branch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # The core records every sweep on this branch before it reaches main.
+      - run: git clone --quiet --depth 1 --branch automation/measure https://github.com/Wayfare-labs/wayfare "$RUNNER_TEMP/core"
+      # Refuses, and publishes nothing, if a hash chain is broken.
+      - run: go run ./cmd/wfalerts feed -data "$RUNNER_TEMP/core/data" > "$RUNNER_TEMP/feed.atom"
+      - run: ./scripts/publish-feed.sh "$RUNNER_TEMP/feed.atom" "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY"
+        env:
+          TOKEN: ${{ github.token }}
